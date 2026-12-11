@@ -139,6 +139,21 @@ Steps (no keys in code: the instance role does the auth):
 
 > Browsers only allow the microphone on **HTTPS or localhost**. Present the live voice demo from `localhost` (still using S3 and Polly through your AWS profile), or put Caddy or an ALB with HTTPS in front of EC2.
 
+### Use S3 from a local demo
+
+Create a private S3 bucket with Block Public Access enabled. The app identity needs `s3:PutObject` and `s3:GetObject` on the bucket's `manifests/*` and `voice/*` object paths. Use the instance role on EC2. For local development with an AWS console sign-in, install the [AWS CLI v2](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html), then run `aws login --profile cod-shield` and install `boto3[crt]>=1.41` in the backend virtual environment.
+
+Set these values in `backend/.env` and restart FastAPI:
+
+```dotenv
+STORAGE=s3
+S3_BUCKET=your-private-bucket-name
+AWS_REGION=ap-south-1
+AWS_PROFILE=cod-shield
+```
+
+Use the bucket's Region for `AWS_REGION`. After approving a manifest or recording a voice note, COD-Shield saves it in S3 and issues a fresh presigned URL when the browser opens it. Keep AWS credentials in the AWS CLI profile or instance role. The app uses `STORAGE=local` by default.
+
 ## 6. Demo data and samples
 [backend/seed/seed.py](backend/seed/seed.py) has 10 customers with order histories and call "personas", 12 orders and 15 parcels across 3 couriers. [backend/seed/samples.md](backend/seed/samples.md) has 14 varied inputs: messy, Urdu script, incomplete and fraud-looking. **Reset demo data** (the ⋯ menu, top right) restores everything.
 

@@ -25,12 +25,12 @@ def to_mp3(data: bytes) -> bytes:
 
 def save_note(storage, data: bytes, stem: str) -> dict:
     """Keep the original recording and an MP3 copy; the app plays the MP3."""
-    storage.save(f"{stem}.webm", data, "audio/webm")
+    original = storage.save(f"{stem}.webm", data, "audio/webm")
     try:
         return storage.save(f"{stem}.mp3", to_mp3(data), "audio/mpeg")
     except Exception as e:  # noqa: BLE001
         print("Voice note MP3 copy skipped:", e)
-        return storage.save(f"{stem}.webm", data, "audio/webm")
+        return original
 
 
 def upgrade_old_notes(session) -> int:
@@ -39,7 +39,7 @@ def upgrade_old_notes(session) -> int:
     from .. import config
     from ..models import Message
     n = 0
-    for m in session.exec(select(Message).where(Message.audio_url.like("%.webm"))).all():
+    for m in session.exec(select(Message).where(Message.audio_url.like("/exports/%.webm"))).all():
         name = m.audio_url.rsplit("/", 1)[-1]
         src = config.EXPORT_DIR / name
         if not src.exists():

@@ -100,6 +100,39 @@ def test_call_flow_and_manifest(c):
     assert out["result"]["count"] >= 1 and out["result"]["url"].startswith("/exports/")
 
 
+@pytest.mark.parametrize("folder,name,content_type", [
+    ("manifests", f"manifest_20261212_120000_{'a' * 32}.csv", "text/csv"),
+    ("voice", f"voice_{'b' * 32}.mp3", "audio/mpeg"),
+])
+def test_s3_files_get_fresh_download_links(c, monkeypatch, folder, name, content_type):
+    from unittest.mock import Mock
+    from app.providers import storage
+
+    s3 = Mock()
+    s3.generate_presigned_url.side_effect = ["https://example.test/first", "https://example.test/second"]
+    monkeypatch.setattr(storage.config, "STORAGE", "s3")
+    monkeypatch.setattr(storage.config, "S3_BUCKET", "cod-shield-test")
+    monkeypatch.setattr(storage, "s3_client", lambda: s3)
+    key = f"{folder}/{name}"
+
+    saved = storage.save(name, b"demo", content_type)
+    assert saved == {"storage": "s3", "location": f"s3://cod-shield-test/{key}", "url": f"/api/files/{key}"}
+    s3.put_object.assert_called_once_with(Bucket="cod-shield-test", Key=key, Body=b"demo", ContentType=content_type)
+    s3.generate_presigned_url.assert_not_called()
+
+    first = c.get(saved["url"], follow_redirects=False)
+    second = c.get(saved["url"], follow_redirects=False)
+    assert first.status_code == second.status_code == 307
+    assert first.headers["cache-control"] == "no-store"
+    assert first.headers["location"] != second.headers["location"]
+    params = {"Bucket": "cod-shield-test", "Key": key}
+    if folder == "manifests":
+        params["ResponseContentDisposition"] = f'attachment; filename="{name}"'
+    s3.generate_presigned_url.assert_called_with("get_object", Params=params, ExpiresIn=3600)
+    assert c.get("/api/files/other/unknown.txt").status_code == 404
+    assert s3.generate_presigned_url.call_count == 2
+
+
 def test_echo_detection():
     from app.services.pipeline import echo_score, explain_answer
     script = "Hello Ayesha, this is an automated call from Rang Bazaar. You ordered 2 lawn suits. Do you confirm this order? Please say yes or no."

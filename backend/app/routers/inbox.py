@@ -66,7 +66,7 @@ async def incoming_voice(file: UploadFile = File(...), phone: str = Form(""), se
     if not text.strip():
         raise HTTPException(422, "Couldn't hear any words in that voice note. Try again a little closer to the mic.")
     from ..providers.audio import save_note
-    saved = save_note(storage, data, f"voice_{uuid.uuid4().hex[:10]}")
+    saved = save_note(storage, data, f"voice_{uuid.uuid4().hex}")
     out = pipeline.process_incoming(s, text.strip(), phone, sender, "voice")
     m = s.get(Message, out["message_id"])
     m.audio_url = saved["url"]

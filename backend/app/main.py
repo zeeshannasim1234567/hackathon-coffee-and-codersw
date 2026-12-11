@@ -1,12 +1,13 @@
 import mimetypes
 mimetypes.add_type("audio/webm", ".webm")  # voice notes are audio, not video
 mimetypes.add_type("audio/mpeg", ".mp3")
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from . import config
 from .db import init_db
+from .providers import storage
 from .routers import inbox, orders, summary
 
 app = FastAPI(title="COD-Shield", description="COD order protection for Pakistani SMBs (DEMO DATA)")
@@ -58,6 +59,14 @@ def _warm():
 @app.get("/api/health")
 def health():
     return {"ok": True}
+
+
+@app.get("/api/files/{folder}/{name}")
+def download_file(folder: str, name: str):
+    url = storage.presign_download(folder, name)
+    if url is None:
+        raise HTTPException(404, "File not found")
+    return RedirectResponse(url, headers={"Cache-Control": "no-store"})
 
 
 if config.FRONTEND_DIST.exists():  # production: serve the built React app from the same box

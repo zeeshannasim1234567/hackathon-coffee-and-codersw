@@ -4,6 +4,7 @@ import csv
 import io
 import json
 from datetime import datetime
+from uuid import uuid4
 from sqlmodel import Session, select
 from ..models import Draft, ApprovalLog, Order, Message, Parcel, Activity, now
 from ..providers import storage
@@ -102,7 +103,7 @@ def _export(s, d, p):
         a = json.loads(o.address_json or "{}")
         addr = ", ".join(x for x in [a.get("house"), a.get("street") and f"Street {a['street']}", a.get("area"), a.get("landmark")] if x) or o.address_raw
         w.writerow([o.id, o.tracking_id, o.courier, o.customer_name, o.phone, o.city, addr, o.items, o.qty, o.cod_amount])
-    name = f"manifest_{datetime.now():%Y%m%d_%H%M%S}.csv"
+    name = f"manifest_{datetime.now():%Y%m%d_%H%M%S}_{uuid4().hex}.csv"
     res = storage.save(name, buf.getvalue().encode("utf-8"))
     s.add(Activity(kind="manifest", minutes_saved=2 * max(1, len(orders)), note="Courier manifest prepared"))
     return {**res, "count": len(orders), "file": name}
