@@ -52,9 +52,9 @@ def owner_reply(phone: str, body: OwnerReply, s: Session = Depends(get_session))
 
 
 @r.post("/inbox/voice")
-async def incoming_voice(file: UploadFile = File(...), phone: str = Form(""), sender: str = Form("customer"), s: Session = Depends(get_session)):
+def incoming_voice(file: UploadFile = File(...), phone: str = Form(""), sender: str = Form("customer"), s: Session = Depends(get_session)):
     """WhatsApp-style voice note: keep the recording, transcribe it (Whisper / Amazon Transcribe), then process like text."""
-    data = await file.read()
+    data = file.file.read()
     if len(data) < 1500:
         raise HTTPException(400, "Voice note was too short. Hold for at least a second.")
     try:

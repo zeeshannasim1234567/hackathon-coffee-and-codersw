@@ -3,7 +3,7 @@
 Engines (TTS_PROVIDER, default "auto" = first one that is available):
   azure : official Azure AI Speech REST API (needs AZURE_SPEECH_KEY + AZURE_SPEECH_REGION)
   edge  : the same Microsoft neural voices via the free Edge read-aloud service (edge-tts package, demo use)
-  polly : Amazon Polly (no Urdu voice exists in Polly, so Urdu falls back to the next engine)
+  polly : Amazon Polly for English and Roman Urdu, with browser speech for Urdu script
   browser: return None, the browser's speechSynthesis speaks instead
 
 Voices: Urdu female -> ur-PK-UzmaNeural (default), Urdu male -> ur-PK-AsadNeural, English male -> en-IN-PrabhatNeural,
@@ -13,14 +13,17 @@ Every clip is cached on disk by (voice, rate, gap, text), so repeated call scrip
 """
 import asyncio
 import hashlib
+import logging
 import re
 import threading
+from contextlib import closing
 from typing import Optional
 from xml.sax.saxutils import escape
 
 from .. import config
 
 URDU_RE = re.compile(r"[؀-ۿ]")
+log = logging.getLogger(__name__)
 CACHE = config.EXPORT_DIR / "tts_cache"
 VOICES = {
     "ur-female": ("ur-PK-UzmaNeural", "ur-PK"),   # Pakistani Urdu, chosen by the owner by ear (default)
@@ -126,14 +129,19 @@ def _azure(text: str, voice: str, lang: str, rate: str) -> bytes:
     return r.content
 
 
-def _polly(text: str, kind: str) -> Optional[bytes]:
-    if URDU_RE.search(text):
-        return None
+def _polly(text: str, voice: str, lang: str) -> bytes:
     import boto3
-    voice, lang = (("Arthur", "en-GB") if kind == "en-male" else (config.POLLY_VOICE, "hi-IN"))
-    out = boto3.client("polly", region_name=config.AWS_REGION).synthesize_speech(
+    from botocore.config import Config
+
+    client = boto3.client(
+        "polly",
+        region_name=config.AWS_REGION,
+        config=Config(connect_timeout=3, read_timeout=8, retries={"total_max_attempts": 2}),
+    )
+    out = client.synthesize_speech(
         Text=text[:2900], OutputFormat="mp3", VoiceId=voice, Engine="neural", LanguageCode=lang)
-    return out["AudioStream"].read()
+    with closing(out["AudioStream"]) as audio:
+        return audio.read()
 
 
 def _tighten(mp3: bytes, gap_ms: int) -> bytes:
@@ -196,12 +204,15 @@ def synthesize(text: str, kind: str = "", pick: str = "", gap: str = "natural") 
     if not text or eng == "browser":
         return None
     if eng == "polly":
-        return _polly(text, kind)  # Polly has no Urdu voice: Urdu lines return None and the browser's Urdu voice speaks them
-    if kind == "message":  # a chat message read aloud: Urdu (script or Roman) -> Uzma, English -> the English voice
-        from ..services.urdu import spoken_message
-        text, kind = spoken_message(text)
-        pick = ""
-    voice, lang = voice_for(text, kind, pick)
+        if URDU_RE.search(text):
+            return None
+        voice, lang = ("Arthur", "en-GB") if kind == "en-male" else (config.POLLY_VOICE, "hi-IN")
+    else:
+        if kind == "message":  # a chat message read aloud: Urdu (script or Roman) -> Uzma, English -> the English voice
+            from ..services.urdu import spoken_message
+            text, kind = spoken_message(text)
+            pick = ""
+        voice, lang = voice_for(text, kind, pick)
     rate = _rate(kind, text)
     gap_ms = GAPS.get(gap, GAPS["natural"])
     key = hashlib.sha1(f"{eng}|{voice}|{rate}|g{gap_ms}|{text}".encode()).hexdigest()
@@ -217,6 +228,16 @@ def synthesize(text: str, kind: str = "", pick: str = "", gap: str = "natural") 
         ev.wait(30)
         return path.read_bytes() if path.exists() else None
     try:
+        if eng == "polly":
+            try:
+                audio = _tighten(_polly(text, voice, lang), gap_ms)
+            except Exception as error:
+                log.warning("Polly synthesis failed: %s", type(error).__name__)
+                return None
+            if audio:
+                CACHE.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(audio)
+            return audio or None
         audio = b""
         # the free voice service sometimes drops a connection: try again, then a close backup voice, never silence
         for v in (voice, voice, BACKUP.get(voice, voice)):

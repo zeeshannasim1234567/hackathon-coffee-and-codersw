@@ -70,10 +70,10 @@ flowchart LR
   PIPE --> GATE{{Approval gate}}
   GATE --> DB[(SQLite)]
   GATE --> MOCK[Courier mock: TCS / Leopards / PostEx]
-  API --> LLM[LLM provider: rules | Anthropic | Bedrock]
-  API --> ST[Storage: local | S3]
-  API --> TTS[TTS: ur-PK neural voices, cached | Polly | browser]
-  API --> STT[STT: browser | faster-whisper small | Transcribe]
+  API --> LLM["LLM provider: rules, Anthropic, or Bedrock"]
+  API --> ST["Storage: local or S3"]
+  API --> TTS["TTS: cached ur-PK neural voices, Polly, or browser"]
+  API --> STT["STT: browser, faster-whisper small, or Transcribe"]
   subgraph AWS
     EC2[EC2: app host] 
     S3[(S3: manifests + voice notes)]
@@ -126,15 +126,16 @@ Open **http://127.0.0.1:8000** (the backend serves the built UI). On Windows, `l
 
 | Service | Use | Switch |
 |---|---|---|
-| **EC2** | Hosts FastAPI and the built React app on one t3.small (systemd) | [deploy/](deploy/) |
+| **EC2** | Hosts FastAPI and the built React app on one t3.micro in the CloudFormation setup | [deploy/](deploy/) |
+| **CloudFront** | Provides the HTTPS URL and checks the demo login | [CloudFormation](deploy/cloudformation.yaml) |
 | **S3** | Courier manifest CSVs (presigned download link in the UI) and uploaded voice notes | `STORAGE=s3`, `S3_BUCKET=…` |
 | **Polly** | Speaks English and Roman Urdu lines in a neural voice (Polly has no Urdu-script voice, so those lines use the browser's Urdu voice) | `TTS_PROVIDER=polly` |
-| **Transcribe** | Transcribes uploaded WhatsApp voice notes (language ID ur-PK / en / hi) | `STT_PROVIDER=transcribe` |
-| **Bedrock** | LLM for parsing, risk opinions and complaint replies | `LLM_PROVIDER=bedrock` |
+| **Transcribe** | Transcribes uploaded voice notes in Urdu, English, or Hindi on a supported account plan | `STT_PROVIDER=transcribe` |
+| **Bedrock** | Amazon Nova Lite handles parsing, risk opinions and complaint replies with rule-based fallback | `LLM_PROVIDER=bedrock` |
 
 ### Deploy the HTTPS hackathon demo
 
-The live demo uses one EC2 instance for the app, a private S3 bucket for manifests and voice notes, and CloudFront for the password-protected HTTPS URL. It starts with seeded demo data and uses rule-based replies and browser speech.
+The AWS setup uses one EC2 instance for the app, private S3 storage and CloudFront for the password-protected HTTPS URL. The CloudFormation template enables Amazon Nova Lite on Bedrock and neural speech on Polly. Urdu-script playback uses the browser’s voice. The app starts with seeded demo data.
 
 The [CloudFormation template](deploy/cloudformation.yaml) creates this setup. Use an existing private S3 bucket in the stack’s Region and leave Block Public Access enabled. After building the frontend with `npm ci` and `npm run build`, run the following from the repository root with `tar` and `sha256sum` available.
 
@@ -145,13 +146,19 @@ sha256sum cod-shield-release.tar.gz
 
 Upload the archive to the bucket root as `cod-shield-release.tar.gz`. Provide its checksum as `ArchiveSha256`, the bucket name as `ArtifactBucket`, and the Region's AWS-managed IPv4 CloudFront origin-facing prefix list ID as `CloudFrontOriginPrefixListId`. Choose a strong password for the `demo` username. Set `DemoAuthSha256` to the SHA-256 of the full Basic Auth header value, including the `Basic ` prefix. Use a separate random value for `OriginToken`, for example the output of `openssl rand -hex 24`. Keep both the login password and origin token private.
 
-The stack creates an instance role scoped to the release archive and the bucket’s `voice/` and `manifests/` paths. Once the stack is complete and the app has started, open `DemoUrl` from the stack outputs and confirm that `/api/health` returns `{"ok":true}` after login.
+Choose an AWS Region that supports the configured `BedrockModelId` and Polly neural synthesis. The template uses in-Region Nova Lite by default, as supported in Sydney (`ap-southeast-2`).
+
+The app falls back to local rules when Bedrock throttles a request. If Nova Lite returns a daily token limit error during setup, check the account's applied Bedrock quota in the deployment Region. [AWS guidance on Bedrock throttling](https://repost.aws/knowledge-center/bedrock-throttling-error)
+
+The stack creates an EC2 role for the release archive, the bucket’s `voice/` and `manifests/` paths, Polly synthesis, and the selected Bedrock model. Once the stack is complete and the app has started, open `DemoUrl` from the stack outputs and confirm that `/api/health` returns `{"ok":true}` after login.
+
+`SpeechToText` defaults to `browser` on the AWS Free Plan. On an AWS account plan that includes Amazon Transcribe, select `transcribe` to enable server-side audio uploads and transcription. The app deletes temporary input and output files after a job finishes. Add an S3 lifecycle rule to expire objects under `transcribe/` after one day so recordings from interrupted requests and jobs that outlive the request are also removed.
 
 ### Manual EC2 setup
 
 Steps (no keys in code: the instance role does the auth):
 1. `aws s3 mb s3://cod-shield-demo-<you> --region ap-south-1`
-2. Create an IAM role for EC2 with [deploy/iam-policy.json](deploy/iam-policy.json) (replace `YOUR_BUCKET`).
+2. Create an IAM role for EC2 with [deploy/iam-policy.json](deploy/iam-policy.json). Replace `YOUR_BUCKET`, `YOUR_REGION`, and `YOUR_ACCOUNT_ID`. On the Free Plan, omit the statements for Amazon Transcribe and its temporary S3 files.
 3. Launch Amazon Linux 2023 on a t3.small with that role, and open port 80 (and 22) in the security group.
 4. SSH in: `git clone <repo> ~/cod-shield && cd ~/cod-shield && cp .env.example .env`, then edit `.env` (`STORAGE=s3`, `S3_BUCKET`, `TTS_PROVIDER=polly`).
 5. `bash deploy/setup_ec2.sh` serves the app at `http://<public-ip>/`.

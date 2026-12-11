@@ -146,9 +146,9 @@ def tts_prefetch(p: PrefetchIn):
 
 
 @r.post("/stt")
-async def transcribe(file: UploadFile = File(...), lang: str = "", hint: str = ""):
+def transcribe(file: UploadFile = File(...), lang: str = "", hint: str = ""):
     try:
-        text = stt.transcribe(await file.read(), file.filename or "voice.webm", (lang or "").split("-")[0] or None, hint)
+        text = stt.transcribe(file.file.read(), file.filename or "voice.webm", lang.split("-", 1)[0] or None, hint)
     except Exception as e:
         raise HTTPException(502, f"STT failed: {e}")
     if text is None:

@@ -51,7 +51,8 @@ def _warm():
     except Exception as e:  # noqa: BLE001
         print("TTS warm-up skipped:", e)
     try:
-        stt.transcribe(b"", "warm.webm", "ur")
+        if stt.engine() == "whisper":
+            stt.transcribe(b"", "warm.webm", "ur")
     except Exception:  # noqa: BLE001
         pass
 

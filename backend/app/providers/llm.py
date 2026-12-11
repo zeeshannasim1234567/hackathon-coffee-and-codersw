@@ -54,13 +54,20 @@ def complete(system: str, user: str, max_tokens: int = 600, temperature: float =
             r.raise_for_status()
             return r.json()["choices"][0]["message"]["content"]
         import boto3
-        out = boto3.client("bedrock-runtime", region_name=config.AWS_REGION).converse(
+        from botocore.config import Config
+
+        client = boto3.client(
+            "bedrock-runtime",
+            region_name=config.BEDROCK_REGION,
+            config=Config(connect_timeout=3, read_timeout=17, retries={"total_max_attempts": 2}),
+        )
+        out = client.converse(
             modelId=config.BEDROCK_MODEL_ID,
             system=[{"text": system}],
             messages=[{"role": "user", "content": [{"text": user}]}],
-            inferenceConfig={"maxTokens": max_tokens},
+            inferenceConfig={"maxTokens": max_tokens, "temperature": temperature},
         )
-        return out["output"]["message"]["content"][0]["text"]
+        return "".join(block.get("text", "") for block in out["output"]["message"]["content"]) or None
     except Exception as e:  # never let the LLM kill the demo
         log.warning("LLM call failed, falling back to rules: %s", e)
         return None

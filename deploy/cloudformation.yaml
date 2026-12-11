@@ -26,6 +26,19 @@ Parameters:
     Type: String
     Description: Regional IPv4 AWS-managed com.amazonaws.global.cloudfront.origin-facing prefix list ID
     AllowedPattern: pl-[a-f0-9]+
+  BedrockModelId:
+    Type: String
+    Default: amazon.nova-lite-v1:0
+    Description: An in-Region Amazon Bedrock foundation model that supports Converse
+    AllowedPattern: '[a-z0-9][a-z0-9.:-]{1,127}'
+  SpeechToText:
+    Type: String
+    Default: browser
+    AllowedValues: [browser, transcribe]
+    Description: Select transcribe only if the AWS account plan includes it
+Conditions:
+  UseTranscribe:
+    Fn::Equals: [{Ref: SpeechToText}, transcribe]
 Resources:
   DemoVpc:
     Type: AWS::EC2::VPC
@@ -134,6 +147,43 @@ Resources:
             Resource:
             - Fn::Sub: arn:${AWS::Partition}:s3:::${ArtifactBucket}/voice/*
             - Fn::Sub: arn:${AWS::Partition}:s3:::${ArtifactBucket}/manifests/*
+          - Effect: Allow
+            Action: polly:SynthesizeSpeech
+            Resource: '*'
+            Condition:
+              StringEquals:
+                aws:RequestedRegion:
+                  Ref: AWS::Region
+          - Effect: Allow
+            Action: bedrock:InvokeModel
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${BedrockModelId}
+          - Fn::If:
+            - UseTranscribe
+            - Effect: Allow
+              Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+              Resource:
+                Fn::Sub: arn:${AWS::Partition}:s3:::${ArtifactBucket}/transcribe/cod-*/*
+            - Ref: AWS::NoValue
+          - Fn::If:
+            - UseTranscribe
+            - Effect: Allow
+              Action: transcribe:StartTranscriptionJob
+              Resource: '*'
+              Condition:
+                StringEquals:
+                  aws:RequestedRegion: {Ref: AWS::Region}
+                  transcribe:OutputBucketName: {Ref: ArtifactBucket}
+                StringLike:
+                  transcribe:OutputKey: transcribe/cod-*/transcript.json
+            - Ref: AWS::NoValue
+          - Fn::If:
+            - UseTranscribe
+            - Effect: Allow
+              Action: [transcribe:GetTranscriptionJob, transcribe:DeleteTranscriptionJob]
+              Resource:
+                Fn::Sub: arn:${AWS::Partition}:transcribe:${AWS::Region}:${AWS::AccountId}:transcription-job/cod-*
+            - Ref: AWS::NoValue
   InstanceProfile:
     Type: AWS::IAM::InstanceProfile
     Properties:
@@ -189,9 +239,10 @@ Resources:
             STORAGE=s3
             S3_BUCKET=${ArtifactBucket}
             AWS_REGION=${AWS::Region}
-            LLM_PROVIDER=rules
-            STT_PROVIDER=browser
-            TTS_PROVIDER=browser
+            LLM_PROVIDER=bedrock
+            BEDROCK_MODEL_ID=${BedrockModelId}
+            STT_PROVIDER=${SpeechToText}
+            TTS_PROVIDER=polly
             ENV
             cat >/etc/systemd/system/codshield.service <<'UNIT'
             [Unit]

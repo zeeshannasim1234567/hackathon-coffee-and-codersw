@@ -1,10 +1,12 @@
 """Server-side speech-to-text, used when the browser's Web Speech API fails or for uploaded voice notes.
 transcribe: Amazon Transcribe (via S3) | otherwise: local faster-whisper if installed (offline, no keys)."""
+import json
 import logging
 import os
 import tempfile
 import time
 import uuid
+from contextlib import closing
 from typing import Optional
 import httpx
 from .. import config
@@ -93,29 +95,70 @@ def _groq_whisper(data: bytes, ext: str, lang: str | None, hint: str = "") -> Op
     return text
 
 
-def _aws_transcribe(data: bytes, ext: str) -> Optional[str]:
+def _aws_transcribe(data: bytes, lang: str | None) -> str:
+    if not data:
+        return ""
     import boto3
-    key = f"voice/{uuid.uuid4().hex}.{ext}"
-    boto3.client("s3", region_name=config.AWS_REGION).put_object(Bucket=config.S3_BUCKET, Key=key, Body=data)
-    tr = boto3.client("transcribe", region_name=config.AWS_REGION)
-    job = f"cod-{uuid.uuid4().hex[:12]}"
-    tr.start_transcription_job(
-        TranscriptionJobName=job, Media={"MediaFileUri": f"s3://{config.S3_BUCKET}/{key}"},
-        MediaFormat={"m4a": "mp4", "mp3": "mp3", "wav": "wav", "ogg": "ogg", "webm": "webm"}.get(ext, "webm"),
-        IdentifyLanguage=True, LanguageOptions=["ur-PK", "en-US", "hi-IN"])
-    for _ in range(60):
-        j = tr.get_transcription_job(TranscriptionJobName=job)["TranscriptionJob"]
-        if j["TranscriptionJobStatus"] == "COMPLETED":
-            res = httpx.get(j["Transcript"]["TranscriptFileUri"]).json()
-            return res["results"]["transcripts"][0]["transcript"]
-        if j["TranscriptionJobStatus"] == "FAILED":
-            return None
-        time.sleep(2)
-    return None
+    from botocore.config import Config
+
+    if not config.S3_BUCKET:
+        raise RuntimeError("Set S3_BUCKET to use Amazon Transcribe")
+
+    region, bucket = config.AWS_REGION, config.S3_BUCKET
+    aws_config = Config(connect_timeout=3, read_timeout=5, retries={"total_max_attempts": 1})
+    s3 = boto3.client("s3", region_name=region, config=aws_config)
+    service = boto3.client("transcribe", region_name=region, config=aws_config)
+    job = f"cod-{uuid.uuid4().hex}"
+    source = f"transcribe/{job}/audio"
+    transcript = f"transcribe/{job}/transcript.json"
+    languages = {"ur": "ur-PK", "en": "en-US", "hi": "hi-IN"}
+    language = languages.get((lang or "").split("-", 1)[0].lower())
+    language_options = (
+        {"LanguageCode": language}
+        if language else {"IdentifyLanguage": True, "LanguageOptions": list(languages.values())}
+    )
+    s3.put_object(Bucket=bucket, Key=source, Body=data)
+    started, terminal = False, False
+    try:
+        service.start_transcription_job(
+            TranscriptionJobName=job,
+            Media={"MediaFileUri": f"s3://{bucket}/{source}"},
+            OutputBucketName=bucket,
+            OutputKey=transcript,
+            **language_options,
+        )
+        started = True
+        deadline = time.monotonic() + 40
+        while time.monotonic() < deadline:
+            status = service.get_transcription_job(
+                TranscriptionJobName=job)["TranscriptionJob"]["TranscriptionJobStatus"]
+            if status == "COMPLETED":
+                terminal = True
+                with closing(s3.get_object(Bucket=bucket, Key=transcript)["Body"]) as result:
+                    entries = json.load(result)["results"]["transcripts"]
+                return " ".join(entry["transcript"] for entry in entries).strip()
+            if status == "FAILED":
+                terminal = True
+                raise RuntimeError("Amazon Transcribe could not process the recording")
+            time.sleep(min(2, max(0, deadline - time.monotonic())))
+        raise TimeoutError("Amazon Transcribe is still processing the recording")
+    finally:
+        if terminal or not started:
+            try:
+                s3.delete_objects(Bucket=bucket, Delete={
+                    "Objects": [{"Key": source}, {"Key": transcript}], "Quiet": True,
+                })
+            except Exception as error:
+                log.warning("Could not clean temporary Transcribe files: %s", type(error).__name__)
+        if terminal:
+            try:
+                service.delete_transcription_job(TranscriptionJobName=job)
+            except Exception as error:
+                log.warning("Could not clean up the Transcribe job: %s", type(error).__name__)
 
 
 def engine() -> str:
-    if config.STT_PROVIDER == "transcribe" and config.S3_BUCKET:
+    if config.STT_PROVIDER == "transcribe":
         return "transcribe"
     if config.GROQ_API_KEY:
         return "groq"
@@ -128,9 +171,10 @@ def engine() -> str:
 
 def transcribe(data: bytes, filename: str, lang: str | None = None, hint: str = "") -> Optional[str]:
     ext = (filename.rsplit(".", 1)[-1] or "webm").lower()
-    if engine() == "transcribe":
-        return _aws_transcribe(data, ext)
-    if engine() == "groq":
+    provider = engine()
+    if provider == "transcribe":
+        return _aws_transcribe(data, lang)
+    if provider == "groq":
         try:
             return _groq_whisper(data, ext, lang, hint)
         except Exception as e:  # noqa: BLE001  (no internet / limit reached: the laptop model takes over)
