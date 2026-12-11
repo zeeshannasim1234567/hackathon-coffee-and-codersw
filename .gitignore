@@ -11,3 +11,8 @@ cdpprof/
 *.log
 __pycache__/
 .pytest_cache/
+
+# Local AWS deployment files
+/cod-shield-stack.json
+/cod-shield-release.tar.gz
+/demo-login.txt

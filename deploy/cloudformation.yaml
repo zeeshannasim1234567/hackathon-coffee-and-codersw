@@ -1,0 +1,348 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: COD Shield demo on EC2 with private S3 storage and CloudFront HTTPS
+Parameters:
+  LatestAmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+  ArtifactBucket:
+    Type: String
+    Description: Existing private bucket in this stack's AWS Region
+    AllowedPattern: '[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]'
+  ArchiveSha256:
+    Type: String
+    Description: SHA-256 of cod-shield-release.tar.gz
+    AllowedPattern: '[a-f0-9]{64}'
+  DemoAuthSha256:
+    Type: String
+    Description: SHA-256 of the HTTP Basic Authorization header for the demo login
+    AllowedPattern: '[a-f0-9]{64}'
+    NoEcho: true
+  OriginToken:
+    Type: String
+    Description: Random shared header value for CloudFront to authenticate to EC2
+    AllowedPattern: '[A-Za-z0-9_-]{32,128}'
+    NoEcho: true
+  CloudFrontOriginPrefixListId:
+    Type: String
+    Description: Regional IPv4 AWS-managed com.amazonaws.global.cloudfront.origin-facing prefix list ID
+    AllowedPattern: pl-[a-f0-9]+
+Resources:
+  DemoVpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.64.0.0/24
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+      - Key: Name
+        Value: cod-shield-demo
+      - Key: Project
+        Value: COD Shield
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+      - Key: Name
+        Value: cod-shield-demo
+      - Key: Project
+        Value: COD Shield
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      InternetGatewayId:
+        Ref: InternetGateway
+      VpcId:
+        Ref: DemoVpc
+  PublicSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      CidrBlock: 10.64.0.0/26
+      VpcId:
+        Ref: DemoVpc
+      Tags:
+      - Key: Name
+        Value: cod-shield-demo
+      - Key: Project
+        Value: COD Shield
+  RouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId:
+        Ref: DemoVpc
+      Tags:
+      - Key: Name
+        Value: cod-shield-demo
+      - Key: Project
+        Value: COD Shield
+  DefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties:
+      RouteTableId:
+        Ref: RouteTable
+      GatewayId:
+        Ref: InternetGateway
+      DestinationCidrBlock: 0.0.0.0/0
+  RouteAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId:
+        Ref: RouteTable
+      SubnetId:
+        Ref: PublicSubnet
+  WebAccess:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      VpcId:
+        Ref: DemoVpc
+      GroupDescription: CloudFront to the COD Shield origin only
+      SecurityGroupIngress:
+      - IpProtocol: tcp
+        FromPort: 80
+        ToPort: 80
+        SourcePrefixListId:
+          Ref: CloudFrontOriginPrefixListId
+        Description: AWS-managed CloudFront origin-facing addresses
+      Tags:
+      - Key: Name
+        Value: cod-shield-demo-web
+      - Key: Project
+        Value: COD Shield
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+        - Effect: Allow
+          Principal:
+            Service: ec2.amazonaws.com
+          Action: sts:AssumeRole
+      Policies:
+      - PolicyName: CodShieldBucketObjects
+        PolicyDocument:
+          Version: '2012-10-17'
+          Statement:
+          - Effect: Allow
+            Action: s3:GetObject
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:s3:::${ArtifactBucket}/cod-shield-release.tar.gz
+          - Effect: Allow
+            Action:
+            - s3:GetObject
+            - s3:PutObject
+            Resource:
+            - Fn::Sub: arn:${AWS::Partition}:s3:::${ArtifactBucket}/voice/*
+            - Fn::Sub: arn:${AWS::Partition}:s3:::${ArtifactBucket}/manifests/*
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles:
+      - Ref: InstanceRole
+  DemoInstance:
+    Type: AWS::EC2::Instance
+    DependsOn:
+    - DefaultRoute
+    - RouteAssociation
+    Properties:
+      ImageId:
+        Ref: LatestAmiId
+      InstanceType: t3.micro
+      IamInstanceProfile:
+        Ref: InstanceProfile
+      MetadataOptions:
+        HttpTokens: required
+        HttpPutResponseHopLimit: 1
+      CreditSpecification:
+        CPUCredits: standard
+      BlockDeviceMappings:
+      - DeviceName: /dev/xvda
+        Ebs:
+          VolumeType: gp3
+          VolumeSize: 8
+          DeleteOnTermination: true
+          Encrypted: true
+      NetworkInterfaces:
+      - AssociatePublicIpAddress: true
+        DeviceIndex: '0'
+        GroupSet:
+        - Ref: WebAccess
+        SubnetId:
+          Ref: PublicSubnet
+      UserData:
+        Fn::Base64:
+          Fn::Sub: |
+            #!/bin/bash
+            set -euo pipefail
+            umask 022
+            dnf install -y python3.11 python3.11-pip nginx
+            install -d -o ec2-user -g ec2-user /opt/cod-shield
+            aws s3 cp 's3://${ArtifactBucket}/cod-shield-release.tar.gz' /tmp/cod-shield-release.tar.gz --region '${AWS::Region}' --only-show-errors
+            echo '${ArchiveSha256}  /tmp/cod-shield-release.tar.gz' | sha256sum --check
+            tar -xzf /tmp/cod-shield-release.tar.gz -C /opt/cod-shield --no-same-owner
+            chown -R ec2-user:ec2-user /opt/cod-shield
+            cd /opt/cod-shield/backend
+            runuser -u ec2-user -- python3.11 -m venv .venv
+            runuser -u ec2-user -- .venv/bin/pip install --disable-pip-version-check -r requirements.txt
+            runuser -u ec2-user -- .venv/bin/pip check
+            cat >/opt/cod-shield/.env <<'ENV'
+            STORAGE=s3
+            S3_BUCKET=${ArtifactBucket}
+            AWS_REGION=${AWS::Region}
+            LLM_PROVIDER=rules
+            STT_PROVIDER=browser
+            TTS_PROVIDER=browser
+            ENV
+            cat >/etc/systemd/system/codshield.service <<'UNIT'
+            [Unit]
+            Description=COD Shield Hackathon Demo
+            After=network-online.target
+            Wants=network-online.target
+
+            [Service]
+            User=ec2-user
+            WorkingDirectory=/opt/cod-shield/backend
+            EnvironmentFile=/opt/cod-shield/.env
+            ExecStart=/opt/cod-shield/backend/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
+            Restart=on-failure
+            NoNewPrivileges=true
+
+            [Install]
+            WantedBy=multi-user.target
+            UNIT
+            systemctl daemon-reload
+            systemctl enable --now codshield
+            for attempt in {1..40}; do
+                if curl -fsS http://127.0.0.1:8000/api/health; then
+                    break
+                fi
+                sleep 2
+            done
+            curl -fsS http://127.0.0.1:8000/api/health
+            cat >/etc/nginx/nginx.conf <<'NGINX'
+            user nginx;
+            worker_processes auto;
+            events { worker_connections 1024; }
+            http {
+                include /etc/nginx/mime.types;
+                default_type application/octet-stream;
+
+                server {
+                    listen 80 default_server;
+                    if ($http_x_cod_shield_origin != "${OriginToken}") { return 403; }
+                    client_max_body_size 25m;
+                    root /opt/cod-shield/frontend/dist;
+
+                    location /api/ {
+                        proxy_pass http://127.0.0.1:8000;
+                        proxy_set_header Host $host;
+                        proxy_set_header X-Forwarded-Proto https;
+                        proxy_set_header X-Cod-Shield-Origin "";
+                        proxy_read_timeout 60s;
+                    }
+
+                    location / {
+                        try_files $uri $uri/ /index.html;
+                    }
+                }
+            }
+            NGINX
+            nginx -t
+            systemctl enable --now nginx
+            curl -fsS -H 'X-Cod-Shield-Origin: ${OriginToken}' http://127.0.0.1/api/health
+      Tags:
+      - Key: Name
+        Value: cod-shield-demo
+      - Key: Project
+        Value: COD Shield
+  DemoAuth:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name:
+        Fn::Sub: ${AWS::StackName}-auth
+      AutoPublish: true
+      FunctionCode:
+        Fn::Sub: |
+          var crypto = require("crypto");
+          function handler(event) {
+            var request = event.request;
+            var auth = request.headers.authorization;
+            var digest = auth ? crypto.createHash("sha256").update(auth.value).digest("hex") : "";
+            if (digest !== "${DemoAuthSha256}") {
+              return {statusCode: 401, statusDescription: "Unauthorized", headers: {
+                "www-authenticate": {value: 'Basic realm="COD Shield demo"'},
+                "cache-control": {value: "no-store"}
+              }};
+            }
+            delete request.headers.authorization;
+            return request;
+          }
+      FunctionConfig:
+        Comment: Require the hackathon demo login
+        Runtime: cloudfront-js-2.0
+  DemoSite:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: COD Shield hackathon demo
+        PriceClass: PriceClass_All
+        ViewerCertificate:
+          CloudFrontDefaultCertificate: true
+        Origins:
+        - Id: cod-shield-ec2
+          DomainName:
+            Fn::GetAtt:
+            - DemoInstance
+            - PublicDnsName
+          OriginCustomHeaders:
+          - HeaderName: X-Cod-Shield-Origin
+            HeaderValue:
+              Ref: OriginToken
+          CustomOriginConfig:
+            HTTPPort: 80
+            OriginProtocolPolicy: http-only
+            OriginReadTimeout: 60
+        DefaultCacheBehavior:
+          TargetOriginId: cod-shield-ec2
+          ViewerProtocolPolicy: https-only
+          AllowedMethods:
+          - GET
+          - HEAD
+          - OPTIONS
+          - PUT
+          - PATCH
+          - POST
+          - DELETE
+          CachedMethods:
+          - GET
+          - HEAD
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+          OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+          FunctionAssociations:
+          - EventType: viewer-request
+            FunctionARN:
+              Fn::GetAtt:
+              - DemoAuth
+              - FunctionARN
+          Compress: true
+      Tags:
+      - Key: Name
+        Value: cod-shield-demo
+      - Key: Project
+        Value: COD Shield
+Outputs:
+  DemoUrl:
+    Description: HTTPS demo URL
+    Value:
+      Fn::Join:
+      - ''
+      - - https://
+        - Fn::GetAtt:
+          - DemoSite
+          - DomainName
+        - /
+  InstanceId:
+    Description: Hackathon EC2 instance
+    Value:
+      Ref: DemoInstance

@@ -6,6 +6,8 @@
 
 COD-Shield is a copilot for small Pakistani online sellers who take orders on WhatsApp or Instagram and ship cash-on-delivery through TCS, Leopards or PostEx. It reads messy Roman Urdu or Urdu orders, typed or spoken. It cleans the address, scores the fake-order risk with reasons and runs an AI confirmation call before dispatch. It answers "parcel kahan hai?" automatically and gives the owner a spoken morning report. **Nothing risky happens until the owner taps Approve.**
 
+[Open the live COD-Shield demo](https://d25sqs5lcekb0d.cloudfront.net/). Ask the team for the demo login.
+
 ## 1. The problem (research)
 
 | Pain | Evidence |
@@ -129,6 +131,23 @@ Open **http://127.0.0.1:8000** (the backend serves the built UI). On Windows, `l
 | **Polly** | Speaks English and Roman Urdu lines in a neural voice (Polly has no Urdu-script voice, so those lines use the browser's Urdu voice) | `TTS_PROVIDER=polly` |
 | **Transcribe** | Transcribes uploaded WhatsApp voice notes (language ID ur-PK / en / hi) | `STT_PROVIDER=transcribe` |
 | **Bedrock** | LLM for parsing, risk opinions and complaint replies | `LLM_PROVIDER=bedrock` |
+
+### Deploy the HTTPS hackathon demo
+
+The live demo uses one EC2 instance for the app, a private S3 bucket for manifests and voice notes, and CloudFront for the password-protected HTTPS URL. It starts with seeded demo data and uses rule-based replies and browser speech.
+
+The [CloudFormation template](deploy/cloudformation.yaml) creates this setup. Use an existing private S3 bucket in the stack’s Region and leave Block Public Access enabled. After building the frontend with `npm ci` and `npm run build`, run the following from the repository root with `tar` and `sha256sum` available.
+
+```bash
+tar --exclude='__pycache__' -czf cod-shield-release.tar.gz backend/app backend/seed backend/requirements.txt frontend/dist
+sha256sum cod-shield-release.tar.gz
+```
+
+Upload the archive to the bucket root as `cod-shield-release.tar.gz`. Provide its checksum as `ArchiveSha256`, the bucket name as `ArtifactBucket`, and the Region's AWS-managed IPv4 CloudFront origin-facing prefix list ID as `CloudFrontOriginPrefixListId`. Choose a strong password for the `demo` username. Set `DemoAuthSha256` to the SHA-256 of the full Basic Auth header value, including the `Basic ` prefix. Use a separate random value for `OriginToken`, for example the output of `openssl rand -hex 24`. Keep both the login password and origin token private.
+
+The stack creates an instance role scoped to the release archive and the bucket’s `voice/` and `manifests/` paths. Once the stack is complete and the app has started, open `DemoUrl` from the stack outputs and confirm that `/api/health` returns `{"ok":true}` after login.
+
+### Manual EC2 setup
 
 Steps (no keys in code: the instance role does the auth):
 1. `aws s3 mb s3://cod-shield-demo-<you> --region ap-south-1`
