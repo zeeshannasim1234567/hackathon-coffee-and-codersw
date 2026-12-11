@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+**/.venv/
+**/node_modules/
+frontend/dist/
+backend/codshield.db
+backend/codshield.db-*
+backend/exports/
+cdpprof/
+*.log
+__pycache__/
+.pytest_cache/

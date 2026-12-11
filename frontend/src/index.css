@@ -1,0 +1,308 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-urdu: "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", serif;
+  --color-brand-50: #fff7ed;
+  --color-brand-100: #ffedd5;
+  --color-brand-200: #fed7aa;
+  --color-brand-300: #fdba74;
+  --color-brand-400: #fb923c;
+  --color-brand-500: #f97316;
+  --color-brand-600: #ea580c;
+  --color-brand-700: #c2410c;
+  --color-cream: #fbf7f2;
+}
+
+body { @apply bg-cream text-stone-800 antialiased; }
+@utility card { @apply bg-white rounded-3xl border border-stone-200/70 shadow-[0_1px_2px_rgba(28,25,23,0.04),0_8px_24px_-12px_rgba(28,25,23,0.10)]; }
+@utility btn { @apply inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-2.5 font-semibold transition active:scale-[.97] disabled:opacity-50 disabled:pointer-events-none; }
+@utility btn-primary { @apply btn bg-brand-500 text-white hover:bg-brand-600 shadow-md shadow-orange-200/70; }
+@utility btn-ghost { @apply btn bg-brand-50 text-brand-700 hover:bg-brand-100; }
+@utility btn-quiet { @apply btn bg-white border border-stone-200 text-stone-700 hover:border-stone-300; }
+@utility btn-danger { @apply btn bg-white text-red-600 border border-red-200 hover:bg-red-50; }
+@utility chip { @apply inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold; }
+@utility input { @apply w-full rounded-xl border border-stone-200 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-brand-400 focus:border-transparent; }
+@utility label { @apply text-[11px] font-semibold uppercase tracking-wider text-stone-400; }
+@utility icon-tile { @apply grid place-items-center rounded-xl bg-brand-50 text-brand-600 shrink-0; }
+.urdu { font-family: var(--font-urdu); direction: rtl; line-height: 2.3; }
+.pop { animation: pop .35s cubic-bezier(.34,1.56,.64,1); }
+.rise { animation: rise .35s ease-out both; }
+@keyframes rise { from { transform: translateY(6px); opacity: 0 } to { transform: none; opacity: 1 } }
+@keyframes pop { from { transform: scale(.94) translateY(6px); opacity: 0 } to { transform: none; opacity: 1 } }
+.ring-pulse { animation: ringp 1.2s infinite; }
+@keyframes ringp { 0% { box-shadow: 0 0 0 0 rgba(249,115,22,.6) } 100% { box-shadow: 0 0 0 26px rgba(249,115,22,0) } }
+.wiggle { animation: wig .6s infinite; }
+.bell-ring { animation: wig .45s ease-in-out 3; transform-origin: top center; }
+@keyframes wig { 0%,100% { transform: rotate(-12deg) } 50% { transform: rotate(12deg) } }
+.wave { height: 30%; animation: wave 0.9s ease-in-out infinite; }
+@keyframes wave { 0%,100% { height: 20% } 50% { height: 100% } }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }
+/* visible, slim horizontal slider (decision chips, order board) */
+.slim-scroll { scrollbar-width: thin; scrollbar-color: #fdba74 transparent; }
+.slim-scroll::-webkit-scrollbar { height: 8px; }
+.slim-scroll::-webkit-scrollbar-track { background: #f5f0ea; border-radius: 99px; }
+.slim-scroll::-webkit-scrollbar-thumb { background: #fdba74; border-radius: 99px; }
+.slim-scroll::-webkit-scrollbar-thumb:hover { background: #f97316; }
+
+/* phone island: springy size change, bars that move with the voice */
+.island { transition: width .5s cubic-bezier(.34,1.45,.64,1), height .5s cubic-bezier(.34,1.45,.64,1), border-radius .4s ease; }
+.fade-in { animation: fadeIn .35s ease .12s both; }
+@keyframes fadeIn { from { opacity: 0; transform: scale(.96) } to { opacity: 1; transform: none } }
+.island-bar { animation: islandBar .8s ease-in-out infinite; }
+@keyframes islandBar { 0%, 100% { height: 3px } 50% { height: 14px } }
+
+/* home page canvas: black with warm orange light */
+.home-bg, .app-dark {
+  background:
+    radial-gradient(1100px 620px at 88% -8%, rgba(249,115,22,.42), transparent 62%),
+    radial-gradient(800px 520px at -5% 105%, rgba(234,88,12,.28), transparent 60%),
+    linear-gradient(160deg, #0c0a09 0%, #17100b 55%, #1f120a 100%);
+  background-attachment: fixed;
+}
+.glass { background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.09); border-radius: 22px;
+  transition: transform .35s cubic-bezier(.2,.8,.2,1), background-color .3s, border-color .3s, box-shadow .35s; }
+.glass-hover:hover { transform: translateY(-4px); background: rgba(255,255,255,.08); border-color: rgba(251,146,60,.55);
+  box-shadow: 0 18px 40px -18px rgba(249,115,22,.55); }
+.bar-grow { transform-origin: bottom; animation: barGrow .7s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes barGrow { from { transform: scaleY(0) } to { transform: scaleY(1) } }
+.bar-grow-x { transform-origin: left; animation: barGrowX .8s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes barGrowX { from { transform: scaleX(0) } to { transform: scaleX(1) } }
+
+/* ---------- dark theme for every page: the same orange-and-black canvas as the home page ----------
+   Pages keep their layout: the palette is remapped inside .theme-dark (light greys become dark glass,
+   pale tints become see-through tints, dark text becomes light). .keep-light restores the light palette
+   (the demo phone screen). */
+.theme-dark { color: #e7e5e4; --color-cream: #140d08;
+  --color-red-50: color-mix(in srgb, #ef4444 13%, transparent);
+  --color-red-100: color-mix(in srgb, #ef4444 20%, transparent);
+  --color-red-200: color-mix(in srgb, #ef4444 32%, transparent);
+  --color-red-600: color-mix(in srgb, #ef4444 75%, white);
+  --color-red-700: color-mix(in srgb, #ef4444 60%, white);
+  --color-red-800: color-mix(in srgb, #ef4444 45%, white);
+  --color-red-900: color-mix(in srgb, #ef4444 35%, white);
+  --color-orange-50: color-mix(in srgb, #f97316 13%, transparent);
+  --color-orange-100: color-mix(in srgb, #f97316 20%, transparent);
+  --color-orange-200: color-mix(in srgb, #f97316 32%, transparent);
+  --color-orange-600: color-mix(in srgb, #f97316 75%, white);
+  --color-orange-700: color-mix(in srgb, #f97316 60%, white);
+  --color-orange-800: color-mix(in srgb, #f97316 45%, white);
+  --color-orange-900: color-mix(in srgb, #f97316 35%, white);
+  --color-brand-50: color-mix(in srgb, #f97316 13%, transparent);
+  --color-brand-100: color-mix(in srgb, #f97316 20%, transparent);
+  --color-brand-200: color-mix(in srgb, #f97316 32%, transparent);
+  --color-brand-600: color-mix(in srgb, #f97316 75%, white);
+  --color-brand-700: color-mix(in srgb, #f97316 60%, white);
+  --color-brand-800: color-mix(in srgb, #f97316 45%, white);
+  --color-brand-900: color-mix(in srgb, #f97316 35%, white);
+  --color-amber-50: color-mix(in srgb, #f59e0b 13%, transparent);
+  --color-amber-100: color-mix(in srgb, #f59e0b 20%, transparent);
+  --color-amber-200: color-mix(in srgb, #f59e0b 32%, transparent);
+  --color-amber-600: color-mix(in srgb, #f59e0b 75%, white);
+  --color-amber-700: color-mix(in srgb, #f59e0b 60%, white);
+  --color-amber-800: color-mix(in srgb, #f59e0b 45%, white);
+  --color-amber-900: color-mix(in srgb, #f59e0b 35%, white);
+  --color-yellow-50: color-mix(in srgb, #eab308 13%, transparent);
+  --color-yellow-100: color-mix(in srgb, #eab308 20%, transparent);
+  --color-yellow-200: color-mix(in srgb, #eab308 32%, transparent);
+  --color-yellow-600: color-mix(in srgb, #eab308 75%, white);
+  --color-yellow-700: color-mix(in srgb, #eab308 60%, white);
+  --color-yellow-800: color-mix(in srgb, #eab308 45%, white);
+  --color-yellow-900: color-mix(in srgb, #eab308 35%, white);
+  --color-green-50: color-mix(in srgb, #22c55e 13%, transparent);
+  --color-green-100: color-mix(in srgb, #22c55e 20%, transparent);
+  --color-green-200: color-mix(in srgb, #22c55e 32%, transparent);
+  --color-green-600: color-mix(in srgb, #22c55e 75%, white);
+  --color-green-700: color-mix(in srgb, #22c55e 60%, white);
+  --color-green-800: color-mix(in srgb, #22c55e 45%, white);
+  --color-green-900: color-mix(in srgb, #22c55e 35%, white);
+  --color-emerald-50: color-mix(in srgb, #10b981 13%, transparent);
+  --color-emerald-100: color-mix(in srgb, #10b981 20%, transparent);
+  --color-emerald-200: color-mix(in srgb, #10b981 32%, transparent);
+  --color-emerald-600: color-mix(in srgb, #10b981 75%, white);
+  --color-emerald-700: color-mix(in srgb, #10b981 60%, white);
+  --color-emerald-800: color-mix(in srgb, #10b981 45%, white);
+  --color-emerald-900: color-mix(in srgb, #10b981 35%, white);
+  --color-sky-50: color-mix(in srgb, #0ea5e9 13%, transparent);
+  --color-sky-100: color-mix(in srgb, #0ea5e9 20%, transparent);
+  --color-sky-200: color-mix(in srgb, #0ea5e9 32%, transparent);
+  --color-sky-600: color-mix(in srgb, #0ea5e9 75%, white);
+  --color-sky-700: color-mix(in srgb, #0ea5e9 60%, white);
+  --color-sky-800: color-mix(in srgb, #0ea5e9 45%, white);
+  --color-sky-900: color-mix(in srgb, #0ea5e9 35%, white);
+  --color-blue-50: color-mix(in srgb, #3b82f6 13%, transparent);
+  --color-blue-100: color-mix(in srgb, #3b82f6 20%, transparent);
+  --color-blue-200: color-mix(in srgb, #3b82f6 32%, transparent);
+  --color-blue-600: color-mix(in srgb, #3b82f6 75%, white);
+  --color-blue-700: color-mix(in srgb, #3b82f6 60%, white);
+  --color-blue-800: color-mix(in srgb, #3b82f6 45%, white);
+  --color-blue-900: color-mix(in srgb, #3b82f6 35%, white);
+  --color-violet-50: color-mix(in srgb, #8b5cf6 13%, transparent);
+  --color-violet-100: color-mix(in srgb, #8b5cf6 20%, transparent);
+  --color-violet-200: color-mix(in srgb, #8b5cf6 32%, transparent);
+  --color-violet-600: color-mix(in srgb, #8b5cf6 75%, white);
+  --color-violet-700: color-mix(in srgb, #8b5cf6 60%, white);
+  --color-violet-800: color-mix(in srgb, #8b5cf6 45%, white);
+  --color-violet-900: color-mix(in srgb, #8b5cf6 35%, white);
+  --color-purple-50: color-mix(in srgb, #a855f7 13%, transparent);
+  --color-purple-100: color-mix(in srgb, #a855f7 20%, transparent);
+  --color-purple-200: color-mix(in srgb, #a855f7 32%, transparent);
+  --color-purple-600: color-mix(in srgb, #a855f7 75%, white);
+  --color-purple-700: color-mix(in srgb, #a855f7 60%, white);
+  --color-purple-800: color-mix(in srgb, #a855f7 45%, white);
+  --color-purple-900: color-mix(in srgb, #a855f7 35%, white);
+  --color-teal-50: color-mix(in srgb, #14b8a6 13%, transparent);
+  --color-teal-100: color-mix(in srgb, #14b8a6 20%, transparent);
+  --color-teal-200: color-mix(in srgb, #14b8a6 32%, transparent);
+  --color-teal-600: color-mix(in srgb, #14b8a6 75%, white);
+  --color-teal-700: color-mix(in srgb, #14b8a6 60%, white);
+  --color-teal-800: color-mix(in srgb, #14b8a6 45%, white);
+  --color-teal-900: color-mix(in srgb, #14b8a6 35%, white);
+  --color-rose-50: color-mix(in srgb, #f43f5e 13%, transparent);
+  --color-rose-100: color-mix(in srgb, #f43f5e 20%, transparent);
+  --color-rose-200: color-mix(in srgb, #f43f5e 32%, transparent);
+  --color-rose-600: color-mix(in srgb, #f43f5e 75%, white);
+  --color-rose-700: color-mix(in srgb, #f43f5e 60%, white);
+  --color-rose-800: color-mix(in srgb, #f43f5e 45%, white);
+  --color-rose-900: color-mix(in srgb, #f43f5e 35%, white);
+  --color-pink-50: color-mix(in srgb, #ec4899 13%, transparent);
+  --color-pink-100: color-mix(in srgb, #ec4899 20%, transparent);
+  --color-pink-200: color-mix(in srgb, #ec4899 32%, transparent);
+  --color-pink-600: color-mix(in srgb, #ec4899 75%, white);
+  --color-pink-700: color-mix(in srgb, #ec4899 60%, white);
+  --color-pink-800: color-mix(in srgb, #ec4899 45%, white);
+  --color-pink-900: color-mix(in srgb, #ec4899 35%, white);
+  --color-lime-50: color-mix(in srgb, #84cc16 13%, transparent);
+  --color-lime-100: color-mix(in srgb, #84cc16 20%, transparent);
+  --color-lime-200: color-mix(in srgb, #84cc16 32%, transparent);
+  --color-lime-600: color-mix(in srgb, #84cc16 75%, white);
+  --color-lime-700: color-mix(in srgb, #84cc16 60%, white);
+  --color-lime-800: color-mix(in srgb, #84cc16 45%, white);
+  --color-lime-900: color-mix(in srgb, #84cc16 35%, white);
+  --color-cyan-50: color-mix(in srgb, #06b6d4 13%, transparent);
+  --color-cyan-100: color-mix(in srgb, #06b6d4 20%, transparent);
+  --color-cyan-200: color-mix(in srgb, #06b6d4 32%, transparent);
+  --color-cyan-600: color-mix(in srgb, #06b6d4 75%, white);
+  --color-cyan-700: color-mix(in srgb, #06b6d4 60%, white);
+  --color-cyan-800: color-mix(in srgb, #06b6d4 45%, white);
+  --color-cyan-900: color-mix(in srgb, #06b6d4 35%, white);
+  --color-indigo-50: color-mix(in srgb, #6366f1 13%, transparent);
+  --color-indigo-100: color-mix(in srgb, #6366f1 20%, transparent);
+  --color-indigo-200: color-mix(in srgb, #6366f1 32%, transparent);
+  --color-indigo-600: color-mix(in srgb, #6366f1 75%, white);
+  --color-indigo-700: color-mix(in srgb, #6366f1 60%, white);
+  --color-indigo-800: color-mix(in srgb, #6366f1 45%, white);
+  --color-indigo-900: color-mix(in srgb, #6366f1 35%, white);
+  --color-stone-50: rgba(255,255,255,.04);
+  --color-stone-100: rgba(255,255,255,.07);
+  --color-stone-200: rgba(255,255,255,.12);
+  --color-stone-300: rgba(255,255,255,.24);
+  --color-stone-400: #8f8680;
+  --color-stone-500: #a8a29e;
+  --color-stone-600: #c4beb9;
+  --color-stone-700: #d6d3d1;
+  --color-stone-800: #e7e5e4;
+  --color-stone-900: #f5f5f4;
+  --color-stone-950: #fafaf9;
+}
+.theme-dark [class~="bg-white"], .theme-dark [class~="bg-white/60"], .theme-dark [class~="bg-white/70"], .theme-dark [class~="bg-white/80"],
+.theme-dark [class~="bg-white/85"], .theme-dark [class~="bg-white/90"], .theme-dark [class~="bg-white/95"] { background-color: rgba(255,255,255,.05); }
+.theme-dark [class~="hover:bg-white"]:hover { background-color: rgba(255,255,255,.10); }
+.theme-dark [class~="bg-stone-900"], .theme-dark [class~="bg-stone-800"] { background-color: #f97316; color: #fff; }
+.theme-dark [class~="hover:bg-stone-800"]:hover { background-color: #ea580c; }
+.theme-dark .card { background-color: rgba(255,255,255,.04); border-color: rgba(255,255,255,.09);
+  box-shadow: 0 1px 0 rgba(255,255,255,.03) inset, 0 18px 40px -28px rgba(0,0,0,.8);
+  transition: background-color .3s, border-color .3s, box-shadow .35s, transform .35s cubic-bezier(.2,.8,.2,1); }
+.theme-dark button.card:hover, .theme-dark a.card:hover { background-color: rgba(255,255,255,.07); border-color: rgba(251,146,60,.5);
+  box-shadow: 0 18px 40px -20px rgba(249,115,22,.45); }
+.theme-dark .input, .theme-dark input, .theme-dark textarea, .theme-dark select { background-color: rgba(0,0,0,.28); border-color: rgba(255,255,255,.12); color: #f5f5f4; }
+.theme-dark input::placeholder, .theme-dark textarea::placeholder { color: #78716c; }
+.theme-dark select option { background: #1c1917; color: #f5f5f4; }
+.theme-dark .btn-primary { box-shadow: 0 10px 24px -10px rgba(249,115,22,.7); }
+.theme-dark [class*="shadow-orange-200"] { --tw-shadow-color: rgba(249,115,22,.35); }
+.theme-dark .keep-light { color: #292524;
+  --color-stone-50: #fafaf9;
+  --color-stone-100: #f5f5f4;
+  --color-stone-200: #e7e5e4;
+  --color-stone-300: #d6d3d1;
+  --color-stone-400: #a8a29e;
+  --color-stone-500: #78716c;
+  --color-stone-600: #57534e;
+  --color-stone-700: #44403c;
+  --color-stone-800: #292524;
+  --color-stone-900: #1c1917;
+  --color-stone-950: #0c0a09;
+  --color-red-50: #fef2f2;
+  --color-red-100: #fee2e2;
+  --color-red-200: #fecaca;
+  --color-red-600: #dc2626;
+  --color-red-700: #b91c1c;
+  --color-red-800: #991b1b;
+  --color-red-900: #7f1d1d;
+  --color-brand-50: #fff7ed;
+  --color-brand-100: #ffedd5;
+  --color-brand-200: #fed7aa;
+  --color-brand-600: #ea580c;
+  --color-brand-700: #c2410c;
+  --color-brand-800: #9a3412;
+  --color-brand-900: #7c2d12;
+  --color-orange-50: #fff7ed;
+  --color-orange-100: #ffedd5;
+  --color-orange-200: #fed7aa;
+  --color-orange-600: #ea580c;
+  --color-orange-700: #c2410c;
+  --color-orange-800: #9a3412;
+  --color-orange-900: #7c2d12;
+  --color-green-50: #f0fdf4;
+  --color-green-100: #dcfce7;
+  --color-green-200: #bbf7d0;
+  --color-green-600: #16a34a;
+  --color-green-700: #15803d;
+  --color-green-800: #166534;
+  --color-green-900: #14532d;
+  --color-amber-50: #fffbeb;
+  --color-amber-100: #fef3c7;
+  --color-amber-200: #fde68a;
+  --color-amber-600: #d97706;
+  --color-amber-700: #b45309;
+  --color-amber-800: #92400e;
+  --color-amber-900: #78350f;
+  --color-sky-50: #f0f9ff;
+  --color-sky-100: #e0f2fe;
+  --color-sky-200: #bae6fd;
+  --color-sky-600: #0284c7;
+  --color-sky-700: #0369a1;
+  --color-sky-800: #075985;
+  --color-sky-900: #0c4a6e;
+  --color-emerald-50: #ecfdf5;
+  --color-emerald-100: #d1fae5;
+  --color-emerald-200: #a7f3d0;
+  --color-emerald-600: #059669;
+  --color-emerald-700: #047857;
+  --color-emerald-800: #065f46;
+  --color-emerald-900: #064e3b;
+  --color-violet-50: #f5f3ff;
+  --color-violet-100: #ede9fe;
+  --color-violet-200: #ddd6fe;
+  --color-violet-600: #7c3aed;
+  --color-violet-700: #6d28d9;
+  --color-violet-800: #5b21b6;
+  --color-violet-900: #4c1d95;
+}
+.theme-dark .keep-light [class~="bg-white"] { background-color: #fff; }
+.theme-dark .keep-light input, .theme-dark .keep-light textarea { background-color: #fff; color: #292524; border-color: #e7e5e4; }
+.theme-dark .chat-pane { background-color: rgba(0,0,0,.25); }
+.theme-dark .phone-bezel { background-color: #0c0a09; box-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 30px 60px -20px rgba(249,115,22,.35); }
+.theme-dark .btn-quiet { background-color: rgba(255,255,255,.05); border-color: rgba(255,255,255,.14); color: #e7e5e4; }
+.theme-dark .btn-quiet:hover { background-color: rgba(255,255,255,.10); border-color: rgba(251,146,60,.55); }
+.theme-dark .btn-danger { background-color: rgba(239,68,68,.08); border-color: rgba(239,68,68,.35); color: #fca5a5; }
+.theme-dark .btn-danger:hover { background-color: rgba(239,68,68,.18); }
+/* pop-ups (New order, notifications): a solid panel one step lighter than the page, with an orange rim, so they never blend in */
+.popup .card, .card.popup { background-color: #22170f; border: 1px solid rgba(251,146,60,.38);
+  box-shadow: 0 0 0 1px rgba(249,115,22,.12), 0 30px 80px -20px rgba(0,0,0,.95), 0 0 70px -18px rgba(249,115,22,.45); }
+.popup.card .divide-stone-50 > * + *, .popup .divide-stone-50 > * + * { border-color: rgba(255,255,255,.06); }
+/* boxes that force a white background (e.g. the reply text in an approval card) follow the dark theme too */
+.theme-dark [class~="!bg-white"] { background-color: rgba(0,0,0,.30) !important; border-color: rgba(255,255,255,.14) !important; color: #f5f5f4; }
+.theme-dark [class~="!bg-white"]:focus { border-color: transparent !important; }
